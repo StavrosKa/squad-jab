@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Squat &amp; Jab</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<style>
+:root {
+  --squat: #7bd47f; --left: #f5c451; --right: #6cbdea; --jump: #c9a6ff; --alert: #ff8f7a;
+  --night: #120d1c; --glass: rgb(20 13 32 / .84); --hair: rgb(255 255 255 / .2);
+  --ink: #ffe9cf; --paper: #1f1530; --rough: 255px 10px 225px 10px / 10px 225px 10px 255px;
+  --text: #f6f1ee; --soft: #cfc5cf;
+  --hud: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Segoe UI", sans-serif;
+  --read: "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  --edge: clamp(1rem, 2.2vw, 2.25rem);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { background: var(--night); scrollbar-color: #7a5a78 var(--night); }
+body { font: 1rem/1.6 var(--read); color: var(--text); }
+::selection { background: var(--left); color: var(--night); }
+:focus-visible { outline: 2px solid var(--left); outline-offset: 3px; }
+h1, h2, h3 { font-family: var(--hud); font-weight: 600; line-height: 1.15; text-wrap: balance; }
+em { font-style: normal; color: var(--tone, var(--left)); }
+code { font-family: var(--mono); font-size: .9em; }
+button { font: 600 1rem var(--hud); color: var(--text); background: none; border: 1px solid var(--ink); border-radius: var(--rough); padding: .4rem .9rem; cursor: pointer; }
+button:hover { background: var(--text); color: var(--night); }
+[data-move=squat], .squat { --tone: var(--squat); }
+[data-move=left_punch], .left { --tone: var(--left); }
+[data-move=right_punch], .right { --tone: var(--right); }
+[data-move=jump], .jump { --tone: var(--jump); }
+
+/* Dusk skyline, one pale pen line over flat colour. It sits behind everything. */
+.scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.scene path, .scene circle { stroke-linecap: round; stroke-linejoin: round; }
+.ink { stroke: var(--ink); stroke-width: 1.5; }
+.thin { fill: none; stroke: var(--ink); stroke-width: .8; }
+.dim { stroke-opacity: .45; }
+.lit { fill: #ffcf87; opacity: 0; transition: opacity .5s; }
+.lit.on { opacity: .9; }
+#palms .f { fill: var(--paper); } #palms .ink { fill: none; }
+@media (prefers-reduced-motion: no-preference) { /* on load the pen draws the town, then the colour comes in */
+  #fronds { animation: appear 1s 1.4s backwards; }
+  .draw path, .draw circle { animation: draw 2.4s cubic-bezier(.5, 0, .3, 1) backwards; }
+}
+@keyframes appear { from { opacity: 0; } }
+@keyframes draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; fill-opacity: 0; } 50% { fill-opacity: 0; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+
+/* Figures: two open pen lines per limb over a dark fill. The limb being measured carries the move's colour. */
+.fig { --pen: 2.6; overflow: visible; }
+.fig .f { fill: var(--paper); }
+.fig .p { fill: none; stroke: var(--ink); stroke-width: var(--pen); stroke-linecap: round; stroke-linejoin: round; }
+.fig .p.limb { stroke: var(--tone); }
+.fig .f.cloth { fill: #a8465c; }
+.fig .f.shoe, .fig .f.hair { fill: var(--ink); }
+.fig .f.glove { fill: var(--tone); }
+.fig .arc { fill: none; stroke: var(--tone); stroke-width: 2.5; stroke-dasharray: 2 6; stroke-linecap: round; }
+.fig text { fill: var(--text); font: 600 25px var(--hud); }
+
+/* ---------- Stage: a big screen stands in the town. Buttons left, counts right ---------- */
+.stage { --ar: 1.3333; --top: 5vh; --sw: min(46vw, 58vh * var(--ar)); position: relative; height: 100vh; min-height: 34rem; overflow: hidden; }
+.hud { font-family: var(--hud); }
+.sheet { position: absolute; background: var(--glass); }
+.sheet::before, .screen::before { content: ""; position: absolute; inset: -2px; border: 2px solid var(--ink); border-radius: 255px 8px 225px 8px / 8px 225px 8px 255px; filter: url(#wobble); pointer-events: none; z-index: 1; }
+
+.screen { position: absolute; left: 50%; top: var(--top); translate: -50%; width: var(--sw); aspect-ratio: var(--ar); background: var(--paper); }
+.screen::before { inset: -5px; border-width: 3px; border-radius: 6px; }
+.screen video, .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.screen video { transform: scaleX(-1); } /* a mirror */
+.birds { position: absolute; left: 0; top: -5px; width: 100%; height: 1px; overflow: visible; z-index: 2; pointer-events: none; }
+.birds .f { fill: var(--paper); stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
+.birds .p { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linecap: round; }
+.posts { position: absolute; left: 50%; translate: -50%; width: var(--sw); top: calc(var(--top) + var(--sw) / var(--ar)); height: calc(100% - 4.5vh - var(--top) - var(--sw) / var(--ar)); }
+.posts path { fill: var(--paper); stroke: var(--ink); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.posts .thin { fill: none; stroke-width: 1.2; }
+
+.off { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2rem; padding: 1.5rem; text-align: center; }
+.off svg { width: clamp(5rem, 9vw, 9rem); fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.off .rec { fill: var(--alert); stroke: none; }
+@media (prefers-reduced-motion: no-preference) { .off .rec { animation: rec 1.6s steps(2, jump-none) infinite; } }
+@keyframes rec { to { opacity: .15; } }
+.off p { max-width: 30ch; font-size: clamp(1.125rem, 1.6vw, 1.625rem); line-height: 1.35; text-wrap: balance; }
+
+.help { left: var(--edge); top: var(--top); width: min(19rem, 50vw - var(--sw) / 2 - 2 * var(--edge)); padding: 1.1rem 1.2rem 1.2rem; font-size: 1.0625rem; line-height: 1.4; }
+.help .actions { display: grid; gap: .5rem; margin: .9rem 0 1.1rem; }
+.help .actions > * { width: 100%; padding: .65rem .9rem; text-align: center; font-size: 1.125rem; }
+.help .start { font: 600 1.125rem/1.4 var(--hud); color: var(--night); background: var(--left); border: 1px solid var(--left); }
+.help .start:hover { background: var(--text); border-color: var(--text); }
+.help .start:focus-visible { outline-color: var(--text); }
+.seen { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .2rem .75rem; }
+.seen li { display: flex; align-items: center; gap: .5rem; color: var(--soft); }
+.seen svg { flex: none; width: .95rem; height: .95rem; fill: none; stroke: var(--alert); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.seen svg .y { opacity: 0; }
+.seen .yes { color: var(--text); }
+.seen .yes svg { stroke: var(--squat); }
+.seen .yes .y { opacity: 1; } .seen .yes .x { opacity: 0; }
+.slow { margin-top: .6rem; font-size: .9375rem; color: var(--alert); }
+
+.tally { right: var(--edge); top: var(--top); display: grid; gap: .1rem; padding: 1rem 1.2rem .4rem; }
+.stars { display: flex; justify-content: end; gap: .3rem; }
+.stars svg { width: 1.7rem; height: 1.7rem; fill: none; stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
+.stars .lit-star { fill: var(--left); }
+.clock { font-size: 1.1875rem; font-variant-numeric: tabular-nums; text-align: right; color: var(--soft); margin: .2rem 0 .4rem; }
+.count { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: .9rem; margin-bottom: .9rem; position: relative; }
+.count .name { font-size: 1.25rem; line-height: 1.2; color: var(--tone); }
+.count .n { font: 300 clamp(2.5rem, 7.5vh, 5.5rem)/.9 var(--hud); font-stretch: 75%; font-variant-numeric: tabular-nums; min-width: 2.05ch; text-align: right; }
+.count .plus { position: absolute; right: calc(100% + 2.4rem); top: 0; font-size: 2.25rem; font-weight: 600; color: var(--tone); opacity: 0; }
+
+/* Two thin bars per rep: fill the first, then the second. */
+.bars { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.bars div { font: 600 .9375rem/1 var(--hud); color: var(--soft); }
+.bars div::before { content: ""; display: block; height: 6px; margin-bottom: .35rem; background: linear-gradient(var(--tone), var(--tone)) left / calc(var(--p, 0) * 100%) 100% no-repeat, rgb(255 255 255 / .22); }
+.bars div.now { color: var(--text); }
+.count .bars { grid-column: 1 / -1; min-width: 12rem; margin-top: .35rem; }
+
+.sub { left: 50%; top: calc(var(--top) + var(--sw) / var(--ar) + 2rem); translate: -50%; width: max-content; max-width: var(--sw); padding: .7rem 1.4rem .8rem; text-align: center; font-size: clamp(1.25rem, 1.9vw, 1.875rem); line-height: 1.25; text-wrap: balance; }
+.sub:empty { display: none; }
+.sub em { font-weight: 600; }
+.stage h1 { position: absolute; left: var(--edge); top: max(77%, 26rem); opacity: .5; translate: 0 -50%; text-align: center; width: min(19rem, 50vw - var(--sw) / 2 - 2 * var(--edge)); font: 700 clamp(2.75rem, 3.6vw, 4.5rem)/.95 var(--hud); font-stretch: 75%; color: var(--left); text-shadow: 3px 3px 0 var(--night); }
+/* The figure beside the screen does what you do. */
+.coach { position: absolute; left: calc(50% + var(--sw) / 2 - 2vw); right: var(--edge); bottom: 4.5vh; height: 50vh; width: auto; pointer-events: none; }
+
+/* ---------- Pause menu: the explanations ---------- */
+/* The bottom padding is the height of the town in .scene, so the panel ends just above the roofs. Short screens get less, so the heading still fits. */
+.menu { padding: 1.5rem var(--edge) clamp(4rem, 100vh - 45rem, max(22vh, 12.3vw)); background: rgb(18 13 28 / .62); }
+.menu > div { max-width: 80rem; margin-inline: auto; }
+.menu > div > h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); margin-bottom: 1.1rem; }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-bottom: 3px; }
+.tabs button { padding: .7rem .5rem .75rem; border: 0; border-top: 3px solid transparent; border-radius: 0; background: var(--glass); color: var(--soft); font-size: 1.0625rem; }
+.tabs button:hover { color: var(--text); background: rgb(12 9 20 / .9); }
+.tabs [aria-selected=true], .tabs [aria-selected=true]:hover { border-color: var(--left); background: var(--text); color: var(--night); }
+.page { background: var(--glass); padding: clamp(1.25rem, 3vw, 2.5rem); min-height: 31rem; }
+.page p { max-width: 62ch; }
+.page h3 { font-size: 1.375rem; margin-bottom: .35rem; }
+.page .soft { color: var(--soft); }
+
+.story { list-style: none; padding: 0; margin-top: 1.75rem; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; }
+.story svg { display: block; width: 100%; height: 16rem; margin-bottom: 1rem; }
+.wire .f { fill: none !important; }
+.wire .p { stroke: rgb(255 255 255 / .3); stroke-width: 1.2; }
+.wire .dots { fill: var(--left); }
+.mark { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.caps text { fill: var(--text); font: 600 26px var(--hud); text-anchor: middle; }
+
+.try { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; }
+.try .fig { width: 100%; height: 29rem; }
+.pick { border: 0; padding: 0; margin: 1.25rem 0 1.5rem; }
+.pick legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pick label { position: relative; display: flex; justify-content: space-between; padding: .5rem .8rem; font: 600 1.0625rem var(--hud); background: rgb(255 255 255 / .06); margin-bottom: 2px; cursor: pointer; }
+.pick label:hover { background: rgb(255 255 255 / .14); }
+.pick label:has(:checked) { background: var(--text); color: var(--night); }
+.pick label:has(:focus-visible) { outline: 2px solid var(--left); outline-offset: 2px; }
+.pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pick span { font-variant-numeric: tabular-nums; }
+.try .say { font: 400 1.5rem/1.3 var(--hud); min-height: 2.6em; }
+.slide { display: block; margin-top: 1.2rem; color: var(--soft); }
+.slide input { appearance: none; display: block; width: 100%; height: 1.75rem; background: linear-gradient(var(--hair), var(--hair)) center / 100% 2px no-repeat; cursor: grab; }
+.slide input::-webkit-slider-thumb { appearance: none; width: 10px; height: 1.5rem; border-radius: 2px; background: var(--text); }
+.slide input::-moz-range-thumb { width: 10px; height: 1.5rem; border: 0; border-radius: 2px; background: var(--text); }
+
+.room { display: block; width: 100%; height: auto; margin-top: 1.5rem; }
+.room .cone { fill: url(#beam); }
+.room .line { fill: none; stroke: var(--soft); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.room .ghost { opacity: .4; }
+.room text { fill: var(--text); font: 600 16px var(--hud); text-anchor: middle; }
+.tips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem 2.5rem; }
+
+.rows { list-style: none; padding: 0; counter-reset: s; }
+.rows > li { counter-increment: s; display: grid; grid-template-columns: 2rem 13rem 1fr; padding: .7rem 0; border-bottom: 1px solid var(--hair); }
+.rows > li::before { content: counter(s); font: 300 1.5rem/1.15 var(--hud); color: var(--left); }
+.rows > li > b, .rows + h3 { font: 600 1.1875rem/1.4 var(--hud); }
+details { border-bottom: 1px solid var(--hair); }
+summary { padding: .7rem 0; font: 600 1.125rem/1.4 var(--hud); cursor: pointer; }
+summary:hover { color: var(--left); }
+details p { padding-bottom: 1rem; color: var(--soft); }
+.page h3.next { margin-top: 2.25rem; }
+.log { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.log th, .log td { padding: .55rem 1rem .55rem 0; border-bottom: 1px solid var(--hair); text-align: right; }
+.log th { font: 600 1rem var(--hud); }
+.log th:first-child, .log td:first-child { text-align: left; }
+
+@media (max-width: 1100px) {
+  .stage { --sw: calc(100vw - 2 * var(--edge)); height: auto; display: flex; flex-direction: column; align-items: stretch; gap: 1.25rem; padding: var(--edge) var(--edge) 2rem; }
+  .screen, .stage .sheet { position: relative; inset: auto; translate: none; width: auto; max-width: none; }
+  .stage h1 { position: static; translate: none; width: auto; text-align: left; }
+  .posts, .coach { display: none; }
+  .menu { padding-bottom: 4rem; }
+  .tabs { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+  .story { grid-template-columns: 1fr 1fr; }
+  .try, .tips { grid-template-columns: 1fr; }
+  .try .fig { height: 18rem; }
+  .rows > li { grid-template-columns: 2rem 1fr; }
+  .rows > li > span { grid-column: 2; }
+}
+@media (max-width: 520px) {
+  .story { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<svg class="scene draw" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#231a3d"/><stop offset=".32" stop-color="#6b3164"/><stop offset=".58" stop-color="#d95f64"/><stop offset=".76" stop-color="#f7a666"/><stop offset=".86" stop-color="#ffd692"/>
+    </linearGradient>
+    <radialGradient id="haze"><stop offset="0" stop-color="#fff0c4"/><stop offset=".3" stop-color="#ffe0a0" stop-opacity=".7"/><stop offset="1" stop-color="#ffb870" stop-opacity="0"/></radialGradient>
+    <filter id="wobble" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G"/></filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <ellipse cx="1290" cy="640" rx="360" ry="330" fill="url(#haze)"/>
+  <g id="sun"></g><g id="hills"></g><g id="city-far"></g><g id="city"></g><g id="ground"></g><g id="palms"></g>
+</svg>
+<canvas class="scene" id="fronds" aria-hidden="true"></canvas>
+<svg class="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <g id="runner" class="fig" style="--pen:1.35; --tone:var(--left)"></g>
+</svg>
+
+<div class="stage hud" id="stage">
+  <svg class="posts" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="thin" d="M15.5 6L85 96M84.500 6L15 96"/><path d="M12.500 0L12.200 100H15.600L15.300 0ZM84.700 0L84.400 100H87.800L87.500 0Z"/></svg>
+
+  <div class="screen" id="screen">
+    <svg class="birds" id="birds" aria-hidden="true"></svg>
+    <div class="off" id="off">
+      <svg viewBox="0 0 80 74" aria-hidden="true"><path d="M40.500 4C56 4 66 14.500 66 28.500S55.500 53 40 53 14 42.500 14 28.500 24.500 4 39 4M40 15.500C47.500 15.500 53 21 53 28.500S47.500 41.500 40 41.500 27 36 27 28.500 32.500 15.500 40 15.500M34 27.500C34.500 24.500 36.500 22.500 39.500 22M33 52L30.500 62M47 52L49.500 62M20 69.500C24 63 32 62 40 62S56 63 60 69.500C48 70.500 33 70.500 20 69.500Z"/><circle class="rec" cx="58" cy="13" r="2.600"/></svg>
+      <p id="off-text" role="status">Starting your camera. If your browser asks, choose Allow.</p>
+    </div>
+    <div id="feed" hidden>
+      <video id="video" muted playsinline aria-label="Your mirrored camera view"></video>
+      <canvas id="skeleton" aria-hidden="true"></canvas>
+    </div>
+  </div>
+  <svg class="fig coach" id="coach" viewBox="165 8 270 366" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
+  <p class="sheet sub" id="sub"></p>
+
+  <h1 id="title">Squat &amp;&nbsp;Jab</h1>
+  <div class="sheet help">
+    <span id="mode" role="status">Your camera is off.</span>
+    <div class="actions">
+      <button type="button" class="start" id="start" hidden>Start camera</button>
+      <button type="button" id="stop" hidden>End session</button>
+    </div>
+    <ul class="seen" id="seen" aria-label="What the camera can see"></ul>
+    <p class="slow" id="slow" hidden></p>
+  </div>
+
+  <div class="sheet tally" id="tally">
+    <div class="stars" id="stars" role="img" aria-label="0 of 5 stars"></div>
+    <div class="clock" id="clock">0:00</div>
+  </div>
+</div>
+
+<main class="menu"><div>
+  <h2>How it all works</h2>
+  <div class="tabs" role="tablist" aria-label="Guide">
+    <button type="button" role="tab" id="t-brief" aria-controls="p-brief" aria-selected="true">Brief</button>
+    <button type="button" role="tab" id="t-try" aria-controls="p-try" aria-selected="false" tabindex="-1">Training</button>
+    <button type="button" role="tab" id="t-stand" aria-controls="p-stand" aria-selected="false" tabindex="-1">Where to stand</button>
+    <button type="button" role="tab" id="t-play" aria-controls="p-play" aria-selected="false" tabindex="-1">Start and fix</button>
+    <button type="button" role="tab" id="t-log" aria-controls="p-log" aria-selected="false" tabindex="-1">Past sessions</button>
+  </div>
+
+  <section class="page" role="tabpanel" id="p-brief" aria-labelledby="t-brief" tabindex="0">
+    <p>You move, the camera watches, and your squats, punches and jumps are counted. It all happens in your browser. The picture is never saved or sent anywhere.</p>
+    <ol class="story">
+      <li>
+        <svg class="squat" viewBox="130 0 340 390" aria-hidden="true"><path class="mark" d="M140 60V20H180M420 20H460V60M460 330V370H420M180 370H140V330"/><g class="fig" id="s1"></g></svg>
+        <h3>The camera sees you</h3><p class="soft">It takes a picture many times a second and flips it, so the screen works like a mirror.</p>
+      </li>
+      <li>
+        <svg viewBox="130 0 340 390" aria-hidden="true"><g class="fig wire" id="s2"></g></svg>
+        <h3>Your body becomes points</h3><p class="soft">A small AI model marks 33 spots: shoulders, elbows, hips, knees, ankles and more.</p>
+      </li>
+      <li>
+        <svg class="squat" viewBox="130 0 340 390" aria-hidden="true"><g class="fig" id="s3"></g></svg>
+        <h3>One angle decides</h3><p class="soft">Knees for squats, elbows for punches. Bend far enough, then straighten. That is one rep. A jump counts when both feet leave the floor and land.</p>
+      </li>
+      <li>
+        <svg class="caps" viewBox="130 0 340 390" aria-hidden="true"><path class="mark" d="M300 92L330 156 400 164 348 212 362 281 300 247 238 281 252 212 200 164 270 156Z"/><text x="300" y="206">+1</text></svg>
+        <h3>Every rep adds up</h3><p class="soft">Every 10 moves in a session earn you a star. Your totals are kept on this device.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="page" role="tabpanel" id="p-try" aria-labelledby="t-try" tabindex="0" hidden>
+    <div class="try" id="try" data-move="squat">
+      <svg class="fig" id="try-fig" viewBox="165 0 270 385" role="img" aria-label="Figure following the slider"></svg>
+      <div>
+        <p>Drag the slider to move the figure. Fill the first bar, then the second, and the rep counts. The camera follows the same rule.</p>
+        <fieldset class="pick">
+          <legend>Move</legend>
+          <label><input type="radio" name="move" value="squat" checked>Squat<span id="r-squat">0</span></label>
+          <label><input type="radio" name="move" value="left_punch">Left punch<span id="r-left_punch">0</span></label>
+          <label><input type="radio" name="move" value="right_punch">Right punch<span id="r-right_punch">0</span></label>
+          <label><input type="radio" name="move" value="jump">Jump<span id="r-jump">0</span></label>
+        </fieldset>
+        <p class="say" id="try-say" role="status"></p>
+        <div class="bars" id="try-bars"><div></div><div></div></div>
+        <label class="slide"><span id="try-label"></span><input type="range" id="angle" min="70" max="175" value="175"></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="page" role="tabpanel" id="p-stand" aria-labelledby="t-stand" tabindex="0" hidden>
+    <div class="tips">
+      <div><h3>Step back 2 to 3 metres</h3><p class="soft">Up close the camera only sees your chest. It needs your ankles to count squats and jumps.</p></div>
+      <div><h3>Put a light in front of you</h3><p class="soft">Many webcams slow down in the dark, and then fast punches get lost.</p></div>
+      <div><h3>Punch a little to the side</h3><p class="soft">A fist coming straight at the camera hides how far your arm reaches.</p></div>
+    </div>
+    <svg class="room" viewBox="0 0 900 345" role="img" aria-label="At 1 metre the camera sees only your chest. At 2.5 metres it sees you from head to ankles.">
+      <defs><linearGradient id="beam"><stop offset="0" stop-color="#ffe0a0" stop-opacity=".5"/><stop offset="1" stop-color="#ffe0a0" stop-opacity=".08"/></linearGradient>
+      <clipPath id="floor"><rect width="900" height="312"/></clipPath></defs>
+      <path class="cone" clip-path="url(#floor)" d="M180 166L900 -132V464Z"/>
+      <path class="line" d="M40 312H880M70 210H200M88 210V312M184 210V312M124 208H172L182 162"/>
+      <g class="fig ghost squat" id="near" transform="translate(560 26) scale(-.76 .76)"></g>
+      <g class="fig squat" id="far" transform="translate(840 26) scale(-.76 .76)"></g>
+      <text x="340" y="337">1 m: too close</text><text x="620" y="337">2.5 m: just right</text>
+    </svg>
+  </section>
+
+  <section class="page" role="tabpanel" id="p-play" aria-labelledby="t-play" tabindex="0" hidden>
+    <ol class="rows">
+      <li><b>Allow the camera</b><span>Open this page and choose Allow when your browser asks. Counting starts by itself.</span></li>
+      <li><b>Step back</b><span>Move until Body, Legs and both arms are ticked on the left.</span></li>
+      <li><b>Move</b><span>Squat, punch and jump in any order. Keep this page in front: counting stops while its tab is hidden.</span></li>
+      <li><b>End the session</b><span>Press End session or close the page. Your camera turns off and your totals are saved.</span></li>
+    </ol>
+    <h3 class="next">When something is off</h3>
+    <details><summary>Squats are not counted</summary><p>Check that Legs is ticked on the left. If it is, the Down bar has to fill completely, so go lower. If that is too deep for you, raise <code>low</code> for the squat under <code>MOVES</code> in <code>index.html</code>, for example to 115.</p></details>
+    <details><summary>Punches are not counted</summary><p>Pull your fist back until the Bend bar is full, then punch slightly to the side with your wrist at shoulder height.</p></details>
+    <details><summary>Jumps are not counted</summary><p>Keep your whole body in the picture, feet too, and stand still for a moment before you jump. For very small hops, lower <code>high</code> for the jump under <code>MOVES</code> in <code>index.html</code>, for example to 8.</p></details>
+    <details><summary>It counts punches I did not throw</summary><p>Set both punches to 2 under <code>HOLD</code> in <code>index.html</code>. Very fast punches may then be missed.</p></details>
+    <details><summary>The camera does not start</summary><p>Close other programs that use it, such as a video call. If you once chose Block, allow the camera again from the icon next to the address.</p></details>
+  </section>
+
+  <section class="page" role="tabpanel" id="p-log" aria-labelledby="t-log" tabindex="0" hidden>
+    <p id="log-empty">No sessions yet. Do a few reps, then press End session.</p>
+    <table class="log" id="log" hidden><thead><tr><th scope="col">Date</th><th scope="col">Minutes</th><th scope="col">Squats</th><th scope="col">Left</th><th scope="col">Right</th><th scope="col">Jumps</th></tr></thead><tbody></tbody></table>
+  </section>
+</div></main>
+
+<script>
+const $ = id => document.getElementById(id);
+const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const clamp = n => Math.min(1, Math.max(0, n)), rad = d => d * Math.PI / 180;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = getComputedStyle(document.documentElement), color = n => css.getPropertyValue(n).trim();
+// A rep goes below `low` degrees, then above `high`. Tune them by watching the angles on the picture.
+const MOVES = {
+  squat:       { name: 'Squat', low: 100, high: 160, steps: ['Down', 'Up'], rest: 175, tone: color('--squat') },
+  left_punch:  { name: 'Left punch', low: 110, high: 150, steps: ['Bend', 'Punch'], rest: 75, tone: color('--left') },
+  right_punch: { name: 'Right punch', low: 110, high: 150, steps: ['Bend', 'Punch'], rest: 75, tone: color('--right') },
+  // A jump is the other way round: the feet and hips rise above `high`, then land below `low`. In percent of the shoulder-to-hip length, so 10 is about 5 cm.
+  jump:        { name: 'Jump', low: 5, high: 10, steps: ['Up', 'Land'], rest: 0, tone: color('--jump') },
+};
+
+/* ---------- Counting ---------- */
+// Joint numbers are MediaPipe's, on the unmirrored picture, so left and right are yours.
+const LEGS = [[23, 25, 27], [24, 26, 28]], ARMS = { left_punch: [11, 13, 15], right_punch: [12, 14, 16] };
+const SEEN = .5; // a joint less certain than this counts as hidden
+const LEVEL = .12; // a punch needs the wrist this close to shoulder height, as a part of the picture's height
+const HOLD = { squat: 3, left_punch: 1, right_punch: 1, jump: 2 }; // pictures in a row before it counts. Raise punches to 2 if you see phantom ones
+
+function jointAngle(a, b, c) { // at b, in degrees
+  const d = Math.abs(Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(a[1] - b[1], a[0] - b[0])) / rad(1) % 360;
+  return d > 180 ? 360 - d : d;
+}
+function counter(hold) { // a rep: the start position held, then the finish position held
+  return { count: 0, bent: false, streak: 0, update(start, finish) {
+    this.streak = (this.bent ? finish : start) ? this.streak + 1 : 0;
+    if (this.streak < hold) return;
+    this.streak = 0; this.bent = !this.bent;
+    if (!this.bent) this.count++;
+  } };
+}
+const AIR = 1000; // milliseconds. Nobody hangs longer: you walked back, so the floor is measured again
+function jumper() { // ys: heights of the hips, ankles and toes in pixels, null where hidden. All of them must rise, so a lifted knee or a tiptoe is not a jump
+  return { count: 0, bent: false, streak: 0, lift: null, floor: null, at: 0, update(ys, torso, now) {
+    if (!ys) { this.floor = this.lift = null; this.bent = false; this.streak = 0; return; }
+    const { low, high } = MOVES.jump, follow = Math.min(1, (now - this.at) / 500);
+    this.floor = ys.map((y, i) => this.floor?.[i] ?? y);
+    this.lift = Math.min(...ys.flatMap((y, i) => y === null ? [] : (this.floor[i] - y) / torso * 100));
+    if (this.bent) {
+      if (this.lift < low) { this.bent = false; this.count++; }
+      else if (now - this.at > AIR) { this.bent = false; this.floor = ys; }
+      else return; // `at` stays at take-off
+    } else if (this.lift > high) { if (++this.streak >= HOLD.jump) { this.bent = true; this.streak = 0; } }
+    else { this.streak = 0; this.floor = this.floor.map((f, i) => ys[i] === null ? null : f + (ys[i] - f) * follow); }
+    this.at = now;
+  } };
+}
+const newCounts = () => Object.fromEntries(Object.keys(MOVES).map(id => [id, id === 'jump' ? jumper() : counter(HOLD[id])]));
+function measure(pose, w, h, counts, now) { // one picture's landmarks (or none): move the counts on, return what the page shows
+  const joints = ids => pose && ids.every(i => pose[i].visibility >= SEEN) ? ids.map(i => [pose[i].x * w, pose[i].y * h]) : null; // pixels, so x and y share a scale
+  const knees = LEGS.map(joints).filter(Boolean).map(j => jointAngle(...j)), knee = knees.length ? knees.reduce((a, b) => a + b) / knees.length : null;
+  if (knee !== null) counts.squat.update(knee < MOVES.squat.low, knee > MOVES.squat.high);
+  const s = { body: !!pose, size: [w, h], points: (pose || []).map(p => p.visibility >= SEEN ? [1 - p.x, p.y] : null), // x flipped to match the mirrored picture
+    squat: { count: counts.squat.count, bent: counts.squat.bent, deg: knee === null ? null : Math.round(knee) } };
+  for (const [id, ids] of Object.entries(ARMS)) {
+    const j = joints(ids), elbow = j && jointAngle(...j), level = !!j && Math.abs(j[2][1] - j[0][1]) / h <= LEVEL;
+    if (j) counts[id].update(elbow < MOVES[id].low, elbow > MOVES[id].high && level);
+    s[id] = { count: counts[id].count, bent: counts[id].bent, deg: j ? Math.round(elbow) : null, level };
+  }
+  const t = joints([11, 12, 23, 24, 27, 28]), hip = t && (t[2][1] + t[3][1]) / 2;
+  counts.jump.update(t && [hip, t[4][1], t[5][1], ...[31, 32].map(i => joints([i])?.[0][1] ?? null)], t && Math.max(1, hip - (t[0][1] + t[1][1]) / 2), now);
+  s.jump = { count: counts.jump.count, bent: counts.jump.bent, deg: counts.jump.lift }; // deg: here the lift in percent
+  return s;
+}
+{ // self-check on every load; a failure shows in the browser's console
+  const run = (id, angles, dy = 0) => { const c = counter(HOLD[id]), m = MOVES[id]; for (const a of angles) c.update(a < m.low, a > m.high && dy <= LEVEL); return c.count; }, x = (n, a) => Array(n).fill(a);
+  console.assert(Math.abs(jointAngle([0, 0], [1, 0], [2, 0]) - 180) < 1e-6 && Math.abs(jointAngle([0, 1], [0, 0], [1, 0]) - 90) < 1e-6, 'joint angle');
+  console.assert(run('squat', [...x(3, 170), ...x(2, 90), ...x(3, 170)]) === 0, 'a two-picture wobble is not a squat');
+  console.assert(run('squat', [...x(3, 90), 170, 170, 120, ...x(3, 170)]) === 1, 'a held squat counts once');
+  console.assert(run('left_punch', [170, 170, 80, 130, 170, 170, 130, 80, 170]) === 2, 'an arm must bend before each punch');
+  console.assert(run('left_punch', [80, 170], .4) === 0, 'a low fist is not a punch');
+  const hop = (...pics) => { const c = jumper(); pics.forEach((up, i) => c.update([300, 500, 500, 510, 510].map((y, k) => y - (Array.isArray(up) ? up[k] : up)), 100, 1000 + i * 40)); return c.count; };
+  console.assert(hop(...x(9, 0), 8, 15, 20, 15, 8, 0, 0, 15, 20, 15, 0) === 2, 'two small hops');
+  console.assert(hop(...x(9, 0), ...x(6, [20, 20, 20, 0, 0]), 0, 0) === 0, 'tiptoe is not a jump');
+  console.assert(hop(...x(9, 0), ...x(6, [20, 30, 0, 30, 0]), 0, 0) === 0, 'one lifted foot is not a jump');
+  console.assert(hop(...x(9, 0), ...x(9, [-60, 0, 0, 0, 0]), ...x(9, 0)) === 0, 'a squat is not a jump');
+  console.assert(hop(...x(9, 0), ...x(60, 30), 0) === 0, 'walking back is not a jump');
+}
+
+/* ---------- Pen ---------- */
+const mix = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], off = (p, x, y) => [p[0] + x, p[1] + y];
+const xy = p => p[0].toFixed(1) + ' ' + p[1].toFixed(1), line = pts => 'M' + pts.map(xy).join('L');
+const dot = ([x, y], r) => `M${xy([x - r, y])}a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`;
+const path = (cls, d) => `<path class="${cls}" d="${d}"/>`, both = (cls, d) => path('f ' + cls, d) + path('p ' + cls, d);
+// A limb: two open pen lines either side of a softly rounded joint, dark fill between them.
+function limb([a, b, c], w0, w1, cls = '') {
+  const p = mix(b, a, .28), q = mix(b, c, .28), mid = [mix(a, p, .5), p];
+  for (let t = .2; t < .9; t += .2) mid.push(mix(mix(p, b, t), mix(b, q, t), t));
+  const pts = [a, ...mid, q, mix(q, c, .5), c], n = pts.length - 1;
+  const side = k => pts.map((o, i) => {
+    const u = pts[Math.max(0, i - 1)], v = pts[Math.min(n, i + 1)], l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1, r = k * (w0 + (w1 - w0) * i / n) / 2;
+    return off(o, -(v[1] - u[1]) / l * r, (v[0] - u[0]) / l * r);
+  });
+  const L = side(1), R = side(-1);
+  return path('f ' + cls, line([...L, ...R.slice().reverse()]) + 'Z' + (cls === 'cloth' ? '' : dot(a, w0 / 2) + dot(c, w1 / 2))) + path('p ' + cls, line(L) + line(R));
+}
+const cuff = (a, b, w) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (b[1] - a[1]) / l * w / 2, y = (b[0] - a[0]) / l * w / 2; return path('p', line([off(b, x, -y), off(b, -x, y)])); };
+const shoe = (a, dir, s, pitch = 0) => { // a wedge at the ankle, toe down by pitch degrees
+  const c = Math.cos(rad(pitch)), n = Math.sin(rad(pitch)), S = (x, y) => xy([a[0] + dir * s * (x * c - y * n), a[1] + s * (x * n + y * c)]);
+  return both('shoe', `M${S(-1.8, -1)}L${S(2.2, -.8)}Q${S(6.8, .2)} ${S(5.8, 1.7)}L${S(-1.8, 1.6)}Q${S(-2.6, .5)} ${S(-1.8, -1)}Z`);
+};
+function head([x, y], dir, s, tilt, breeze) { // no face: hair, headband and its loose ends do the talking
+  const at = (px, py) => { const c = Math.cos(tilt), n = Math.sin(tilt); return xy([x + dir * s * (px * c - py * n), y + s * (px * n + py * c)]); }, w = breeze * .8;
+  return path('p limb', `M${at(-4, -1)}Q${at(-7 - w, -1)} ${at(-10 - w, 2 - w * .4)}M${at(-4, -1)}Q${at(-7, 1)} ${at(-9 - w, 5 - w * .5)}`)
+    + both('', `M${at(-3.9, -1)}C${at(-4.2, -6.5)} ${at(4, -7)} ${at(4.1, -1)}Q${at(5.2, 1)} ${at(4, 1.4)}C${at(4, 4)} ${at(2.5, 5.2)} ${at(.8, 5)}C${at(-2.6, 4.8)} ${at(-3.9, 2)} ${at(-3.9, -1)}Z`)
+    + both('hair', `M${at(-4, -1.6)}C${at(-5, -7.4)} ${at(3.6, -8.2)} ${at(4.1, -2.8)}Q${at(0, -3.6)} ${at(-4, -1.6)}Z`)
+    + path('p limb', `M${at(-4, -1)}Q${at(0, -3)} ${at(4.2, -2.2)}`);
+}
+
+/* ---------- Scenery ---------- */
+const fronds = [];
+{
+  let seed = 7; const rnd = (a, b) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
+  const to = (x1, y1, x2, y2) => { const l = Math.hypot(x2 - x1, y2 - y1) * .014; return `Q${xy([(x1 + x2) / 2 + rnd(-l, l), (y1 + y2) / 2 + rnd(-l, l)])} ${xy([x2, y2])}`; }; // nothing is ruler-straight
+  const poly = (...p) => `M${xy(p[0])}` + p.slice(1).map((q, i) => to(...p[i], ...q)).join(''), box = (x, y, w, h) => poly([x, y + h], [x, y], [x + w, y], [x + w, y + h]);
+  const put = (id, html) => { $(id).innerHTML = html; $(id).querySelectorAll('path, circle').forEach(p => p.setAttribute('pathLength', 1)); };
+  const fill = (color, d, dim = '') => `<path class="ink ${dim}" fill="${color}" d="${d}"/>`;
+
+  put('sun', '<circle class="ink" cx="1290" cy="640" r="150" fill="#ffd894"/>' + path('thin', [560, 584, 606, 626, 644, 660, 674].map((y, i) => { const h = Math.sqrt(150 ** 2 - (y - 640) ** 2) - 8; return poly([1290 - h + i * 5, y], [1290 + h - rnd(0, 40), y]); }).join('')));
+  let hatch = ''; for (let i = 0; i < 34; i++) { const x = rnd(0, 1600), y = rnd(705, 750); hatch += poly([x, y], [x + rnd(14, 40), y + rnd(5, 12)]); }
+  put('hills', fill('#b5566a', 'M-9 690C130 640 210 660 330 620S560 640 690 660 900 610 1060 640 1330 590 1609 660V909H-9Z') + path('thin dim', hatch));
+
+  let far = ''; for (let x = -10, w; x < 1600; x += w + rnd(0, 8)) { w = rnd(28, 64); const h = rnd(70, 125) + 150 * Math.exp(-(((x - 560) / 200) ** 2)) * rnd(.5, 1); far += box(x, 850 - h, w, h) + (rnd(0, 1) > .7 ? poly([x + w / 2, 850 - h], [x + w / 2, 850 - h - rnd(12, 30)]) : ''); }
+  put('city-far', fill('#83405f', far, 'dim'));
+
+  let near = '', lit = '';
+  for (let x = -10, w, i = 0; x < 1600; x += w + rnd(2, 9), i++) {
+    w = rnd(44, 92); const h = rnd(58, 120), y = 862 - h, m = x + w / 2; let wall = box(x, y, w, h), more = poly([x + 1, y + 6], [x + w - 1, y + 6]);
+    if (i % 4 === 0) { wall += box(m - 9, y - 19, 18, 13) + poly([m - 11, y - 19], [m, y - 27], [m + 11, y - 19]); more += poly([m - 7, y - 6], [m - 8, y]) + poly([m + 7, y - 6], [m + 8, y]); } // water tank
+    else if (i % 4 === 1) wall += box(x + w * .2, y - 11, w * .6, 11);
+    else if (i % 4 === 2) more += poly([m, y], [m, y - 30]) + poly([m - 6, y - 24], [m + 6, y - 24]) + poly([m - 4, y - 18], [m + 4, y - 18]); // aerial
+    else wall += box(x + 7, y - 7, 13, 7);
+    for (let wy = y + 14; wy < 836; wy += 17) for (let wx = x + 8; wx < x + w - 12; wx += 14) {
+      more += box(wx, wy, 7, 9) + `h-7`;
+      if (rnd(0, 1) > .62) lit += `<path class="lit${rnd(0, 1) > .5 ? ' on' : ''}" d="M${xy([wx, wy])}h7v9h-7Z"/>`;
+    }
+    near += fill('#4a2a4c', wall) + path('thin dim', more);
+  }
+  $('city').innerHTML = near + lit; $('city').querySelectorAll('path:not(.lit)').forEach(p => p.setAttribute('pathLength', 1));
+  let tufts = ''; for (let i = 0; i < 46; i++) { const x = rnd(0, 1600), y = rnd(852, 893); tufts += rnd(0, 1) > .5 ? poly([x, y], [x + rnd(20, 70), y + rnd(-1, 1)]) : `M${xy([x, y])}q-1-5-4-7M${xy([x, y])}q0-6 1-9M${xy([x, y])}q2-4 5-6`; }
+  put('ground', fill('#1f1530', 'M-9 838C240 822 480 834 800 828S1380 820 1609 836V909H-9Z') + path('thin dim', tufts));
+
+  for (const [x, y, h, lean, s] of [[770, 846, 190, 14, .55], [1010, 846, 150, -10, .5], [250, 850, 350, -30, 1], [120, 850, 520, 46, 1.35], [1540, 850, 430, -50, 1.2]]) {
+    const tx = x + lean, ty = y - h, q = [x + lean * .15, y - h * .55], on = t => { const u = 1 - t; return [u * u * x + 2 * u * t * q[0] + t * t * tx, u * u * y + 2 * u * t * q[1] + t * t * ty]; };
+    const edge = k => Array.from({ length: 13 }, (_, i) => off(on(i / 12), k * s * (6.5 - i * .25), 0)); let rings = '';
+    for (let t = .05; t < .97; t += 11 * s / h) { const c = on(t), r = 5 * s; rings += `M${xy(off(c, -r, 0))}q${r} ${3 * s} ${r * rnd(1.1, 2)} 0`; }
+    for (const [ang, len] of [[-196, 98], [18, 96], [-172, 130], [-6, 128], [-148, 140], [-30, 142], [-118, 118], [-58, 120], [-88, 104]]) { // each frond hangs from 0,0 so it can sway; drawn on the canvas below
+      const L = len * s, e = [L * Math.cos(rad(ang)), L * Math.sin(rad(ang)) * .62 + L * .42], c = [L * .55 * Math.cos(rad(ang)), L * .75 * Math.sin(rad(ang)) - L * .1], rib = `M0 0Q${xy(c)} ${xy(e)}`; let leaves = '', drawn = '';
+      for (let t = .12, i = 0; t < 1; t += .045, i++) {
+        const u = 1 - t, p = xy([2 * u * t * c[0] + t * t * e[0], 2 * u * t * c[1] + t * t * e[1]]), l = 34 * s * Math.sin(Math.PI * Math.min(1, t * .8 + .15)), k = Math.sign(e[0]) || 1;
+        const two = `M${p}l${xy([k * l * .5, l * .85])}M${p}l${xy([k * l * .8, l * .1])}`; leaves += two; if (i % 2) drawn += two;
+      }
+      fronds.push({ x: tx, y: ty, r: L * 1.25 + 8, pens: [[leaves, '--paper', 3.4 * s, 1], [drawn, '--ink', .8, .45], [rib, '--ink', 1.5, 1]] });
+    }
+    $('palms').insertAdjacentHTML('beforeend', `${path('f', line([...edge(-1), ...edge(1).reverse()]) + 'Z')}${path('ink', line(edge(-1)) + line(edge(1)))}${path('thin dim', rings)}`);
+  }
+}
+
+/* ---------- Figures ---------- */
+function elbowWrist(s, deg, lift, dir) {
+  const L = 62, d = 2 * L * Math.sin(rad(deg / 2)), h = L * Math.cos(rad(deg / 2)), t = rad(lift);
+  return [[s[0] + dir * (d / 2 * Math.cos(t) - h * Math.sin(t)), s[1] - d / 2 * Math.sin(t) + h * Math.cos(t)], [s[0] + dir * d * Math.cos(t), s[1] - d * Math.sin(t)]];
+}
+function pose(kind, deg) { // joints; chain is the measured one [a, b, c] with the angle at b
+  if (kind === 'jump') { // nearly straight legs, everything lifted, toes down
+    const k = clamp(deg / 14), up = v => !Array.isArray(v) ? v : Array.isArray(v[0]) ? v.map(up) : off(v, 0, -34 * k);
+    return { ...Object.fromEntries(Object.entries(pose('squat', 150 + 25 * k)).map(([n, v]) => [n, up(v)])), pitch: 35 * k };
+  }
+  if (kind === 'squat') {
+    const bend = 180 - deg, shin = rad(bend * .35), thigh = rad(bend * .65), lean = rad(bend * .42), L = 86, c = [290, 356];
+    const b = off(c, L * Math.sin(shin), -L * Math.cos(shin)), a = off(b, -L * Math.sin(thigh), -L * Math.cos(thigh));
+    const sh = off(a, 88 * Math.sin(lean), -88 * Math.cos(lean)), hd = off(sh, 38 * Math.sin(lean * .5), -38 * Math.cos(lean * .5));
+    const r = rad(Math.min(86, bend * 1.05)), e = off(sh, 50 * Math.sin(r * .82), 50 * Math.cos(r * .82)), w = off(e, 46 * Math.sin(r * 1.06), 46 * Math.cos(r * 1.06));
+    return { dir: 1, hd, sh, hip: a, tilt: lean * .4, chain: [a, b, c], points: [hd, sh, e, w, a, b, c, off(c, 25, 7)],
+      leg: [a, b, c], arm: [sh, e, w], farLeg: [off(a, 7, -1), off(b, 13, -3), off(c, 15, -4)], farArm: [off(sh, 7, -2), off(e, 10, -5), off(w, 10, -5)] };
+  }
+  const dir = kind === 'right_punch' ? 1 : -1, x = 300 - dir * 46, ext = clamp((deg - 70) / 105);
+  const hip = [x, 200], sh = [x + dir * (6 + 20 * ext), 112], [b, c] = elbowWrist(sh, deg, 28 * (1 - ext), dir), hd = off(sh, dir * 5, -38), [ge, gw] = elbowWrist(off(sh, -dir * 6, 2), 48, 52, dir);
+  return { dir, hd, sh, hip, tilt: .06 + .08 * ext, chain: [sh, b, c], points: [hd, sh, b, c, hip],
+    leg: [off(hip, dir * 3, 0), [x + dir * (36 + 8 * ext), 276], [x + dir * 42, 356]], arm: [sh, b, c],
+    farLeg: [off(hip, -dir * 4, 0), [x - dir * 26, 280], [x - dir * 58, 354]], farArm: [off(sh, dir * 7, 0), off(ge, dir * 12, 0), off(gw, dir * 14, 2)] };
+}
+let breeze = .3; // the wind right now, about -3 to 3
+function figure(el, kind, deg, showAngle) {
+  const p = pose(kind, kind === 'jump' ? deg : Math.min(178, Math.max(70, deg))), { dir, sh, hip } = p, squat = kind === 'squat' || kind === 'jump', [a, b, c] = p.chain;
+  const l = Math.hypot(hip[0] - sh[0], hip[1] - sh[1]), u = [(hip[0] - sh[0]) / l, (hip[1] - sh[1]) / l];
+  const T = (along, front) => xy([sh[0] + u[0] * l * along + dir * u[1] * front, sh[1] + u[1] * l * along - dir * u[0] * front]); // torso space
+  const legs = ([h, k, f], cls) => limb([h, k, f], 28, 11, cls) + shoe(f, dir, 5.2, p.pitch);
+  const shorts = ([h, k]) => { const e = mix(h, k, .52); return both('cloth', dot(h, 16.5)) + limb([h, mix(h, k, .25), e], 33, 32, 'cloth') + cuff(h, e, 32); };
+  const arm = (j, cls) => limb(j, 17, 10, cls) + (squat ? both(cls, dot(mix(j[1], j[2], 1.1), 7)) : both('glove ' + cls, dot(mix(j[1], j[2], 1.14), 13)) + cuff(j[1], mix(j[1], j[2], .92), 15));
+  let html = arm(p.farArm, '') + legs(p.farLeg, '') + shorts(p.farLeg) + legs(p.leg, squat ? 'limb' : '')
+    + limb([off(sh, 0, 2), mix(sh, p.hd, .4), mix(sh, p.hd, .8)], 14, 13)
+    + both('', `M${T(-.07, -5)}Q${T(-.02, -15)} ${T(.16, -16)}Q${T(.55, -15)} ${T(.72, -12)}Q${T(.9, -14)} ${T(1.04, -17)}L${T(1.06, 15)}Q${T(.8, 13)} ${T(.6, 14)}Q${T(.3, 20)} ${T(.12, 16)}Q${T(-.02, 12)} ${T(-.07, 6)}Q${T(0, 1)} ${T(-.07, -5)}Z`)
+    + shorts(p.leg) + head(p.hd, dir, 3.7, p.tilt, breeze * dir) + arm(p.arm, squat ? '' : 'limb');
+  if (el.classList.contains('wire')) html += path('dots', p.points.map(q => dot(q, 6)).join(''));
+  if (showAngle && kind !== 'jump') {
+    const at = q => Math.atan2(q[1] - b[1], q[0] - b[0]), t1 = at(a), R = 44;
+    let sweep = at(c) - t1; if (sweep > Math.PI) sweep -= 2 * Math.PI; if (sweep < -Math.PI) sweep += 2 * Math.PI;
+    const on = t => [b[0] + R * Math.cos(t), b[1] + R * Math.sin(t)], spot = squat ? [b[0] + 48, b[1] + 6] : [b[0] + (kind === 'right_punch' ? 44 : -44), b[1] + 48];
+    html += path('arc', `M${on(t1)}A${R} ${R} 0 0 ${sweep > 0 ? 1 : 0} ${on(t1 + sweep)}`) + `<text text-anchor="middle" x="${spot[0]}" y="${spot[1]}">${Math.round(deg)}°</text>`;
+  }
+  el.innerHTML = html;
+}
+function bars(el, m, deg, bent) {
+  const p = deg === null ? [0, 0] : m === MOVES.jump ? [bent ? 1 : clamp(deg / m.high), bent ? clamp((14 - deg) / (14 - m.low)) : 0] : [bent ? 1 : clamp((180 - deg) / (180 - m.low)), bent ? clamp((deg - m.low) / (m.high - m.low)) : 0];
+  [...el.children].forEach((d, i) => { d.style.setProperty('--p', p[i].toFixed(3)); set(d, m.steps[i]); d.classList.toggle('now', deg !== null && (i === 1) === bent); });
+}
+const demoDeg = (id, ms) => { // the move on a loop
+  if (id === 'jump') return 14 * Math.max(0, Math.sin(2 * Math.PI * (ms / 1700 - .25)));
+  const t = ms / (id === 'squat' ? 2800 : 1700) % 1, k = id === 'squat' ? (1 - Math.cos(2 * Math.PI * t)) / 2 : Math.max(0, Math.sin(Math.PI * (t - .3) / .7)) ** 3;
+  return id === 'squat' ? 175 - 92 * k : 75 + 97 * k;
+};
+
+/* ---------- Live view ---------- */
+for (const [id, name] of [['body', 'Body'], ['legs', 'Legs'], ['left', 'Left arm'], ['right', 'Right arm']])
+  $('seen').insertAdjacentHTML('beforeend', `<li id="see-${id}"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="y" d="M2.5 8.5l3.5 3.5 7.5-8"/><path class="x" d="M4 4l8 8M12 4l-8 8"/></svg>${name}</li>`);
+$('stars').innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.3-6 3.3 1.3-6.7-5-4.6 6.8-.8z"/></svg>'.repeat(5);
+for (const [id, m] of Object.entries(MOVES)) {
+  $('tally').insertAdjacentHTML('beforeend', `<div class="count" data-move="${id}"><div class="name">${m.name}</div><div class="n">0</div><div class="plus" aria-hidden="true">+1</div><div class="bars"><div></div><div></div></div></div>`);
+  const row = $('tally').lastElementChild;
+  Object.assign(m, { row, n: row.querySelector('.n'), bars: row.querySelector('.bars'), plus: row.querySelector('.plus') });
+  bars(m.bars, m, null);
+}
+
+let live = false, last = null, focus = 'squat'; // live: a session is running
+
+const PARTS = [[[11, 12, 24, 23, 11], color('--text')], [[23, 25, 27], MOVES.squat.tone], [[24, 26, 28], MOVES.squat.tone], [[11, 13, 15], MOVES.left_punch.tone], [[12, 14, 16], MOVES.right_punch.tone]];
+function drawSkeleton(s) {
+  const cv = $('skeleton'), dpr = devicePixelRatio || 1, W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
+  if (!s.points.length) return;
+  const k = Math.min(W / s.size[0], H / s.size[1]), w = s.size[0] * k, h = s.size[1] * k, u = h / 100; // same fit as the video
+  const pt = i => s.points[i] && [(W - w) / 2 + s.points[i][0] * w, (H - h) / 2 + s.points[i][1] * h];
+  g.lineCap = 'round'; g.shadowColor = 'rgb(0 0 0 / .7)'; g.shadowBlur = .8 * u; g.shadowOffsetY = .2 * u;
+  for (const [ids, c] of PARTS) {
+    g.strokeStyle = g.fillStyle = c; g.lineWidth = .55 * u;
+    ids.slice(1).forEach((j, n) => { const a = pt(ids[n]), b = pt(j); if (a && b) { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); } });
+    for (const i of ids) { const p = pt(i); if (p) { g.beginPath(); g.arc(...p, .95 * u, 0, 7); g.fill(); } }
+  }
+  const tag = (i, deg, c) => {
+    const p = pt(i); if (!p || deg === null) return;
+    g.strokeStyle = g.fillStyle = c; g.lineWidth = .35 * u; g.beginPath(); g.arc(...p, 2.3 * u, 0, 7); g.stroke();
+    const side = p[0] < W / 2 ? -1 : 1, elbow = i < 20; // elbow: below, clear of the forearm
+    g.font = `600 ${3.6 * u}px Bahnschrift, sans-serif`; g.textAlign = elbow ? 'center' : side < 0 ? 'right' : 'left'; g.textBaseline = 'middle'; g.fillText(deg + '°', p[0] + (elbow ? 0 : side * 3.6 * u), p[1] + (elbow ? 5.2 * u : 0));
+  };
+  tag(13, s.left_punch.deg, MOVES.left_punch.tone); tag(14, s.right_punch.deg, MOVES.right_punch.tone);
+  tag(s.points[25] && s.points[27] ? 25 : 26, s.squat.deg, MOVES.squat.tone);
+}
+
+function mission(s) { // one instruction at a time; the coloured words are what to do
+  const v = s[focus], tone = { squat: 'squat', left_punch: 'left', right_punch: 'right', jump: 'jump' }[focus];
+  if (!s.body) return 'Get into the <em>picture</em>. The camera cannot find you.';
+  if (s.squat.deg === null) return 'Step back until it can see your <em class="squat">ankles</em>.';
+  if (s.left_punch.deg === null && s.right_punch.deg === null) return 'Get both <em>hands</em> into the picture.';
+  if (Object.keys(MOVES).every(id => s[id].count === 0) && !v.bent) return 'Do a <em class="squat">squat</em>. All the way down, then back up.';
+  if (v.bent && v.deg !== null && focus !== 'jump') {
+    if (focus === 'squat') return 'Now <em class="squat">stand up</em>.';
+    return v.deg > MOVES[focus].high && !v.level ? `Raise your <em class="${tone}">fist</em> to shoulder height.` : `Now <em class="${tone}">punch</em>.`;
+  }
+  return '';
+}
+
+let subtitle = null;
+function render(s) {
+  if (!last) { // first picture of a session
+    $('stage').style.setProperty('--ar', s.size[0] / s.size[1]);
+    show(true); set($('title'), 'Squat &\u00a0Jab'); set($('mode'), 'Your camera is on. Your reps are counted.');
+  }
+  set($('clock'), `${Math.floor(s.seconds / 60)}:${String(s.seconds % 60).padStart(2, '0')}`);
+  for (const [id, ok] of [['body', s.body], ['legs', s.squat.deg !== null], ['left', s.left_punch.deg !== null], ['right', s.right_punch.deg !== null]])
+    $('see-' + id).classList.toggle('yes', ok);
+  $('slow').hidden = s.seconds < 10 || s.fps >= 15;
+  set($('slow'), `Only ${s.fps} pictures a second, so fast moves can be missed. Closing other tabs may help.`);
+
+  let total = 0;
+  for (const [id, m] of Object.entries(MOVES)) {
+    const v = s[id]; total += v.count;
+    if (last && (v.bent !== last[id].bent) && v.bent) focus = id;
+    set(m.n, String(v.count)); bars(m.bars, m, v.deg, v.bent);
+    if (last && v.count > last[id].count) {
+      m.n.animate([{ color: m.tone }, { color: color('--text') }], { duration: 900, easing: 'ease-out' });
+      m.plus.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 1, offset: .5 }, { opacity: 0, transform: 'translateY(-2.5rem)' }], { duration: 900, easing: 'cubic-bezier(.16,1,.3,1)' });
+      if (id === 'squat' || id === 'jump') flushed = clock(); else gust = id === 'left_punch' ? -3 : 3;
+    }
+  }
+  if (s.squat.deg === null) focus = 'squat';
+  const lit = Math.min(5, Math.floor(total / 10));
+  [...$('stars').children].forEach((st, i) => st.classList.toggle('lit-star', i < lit));
+  $('stars').setAttribute('aria-label', `${lit} of 5 stars`);
+
+  const text = mission(s); if (text !== subtitle) $('sub').innerHTML = subtitle = text;
+  drawSkeleton(s);
+  last = s;
+  if (still) tick(3);
+}
+
+function show(on) { // on: the picture and End session; off: Start and a message
+  $('feed').hidden = $('stop').hidden = !on; $('off').hidden = $('start').hidden = on;
+}
+function idle(title, text) {
+  live = false; show(false); $('sub').innerHTML = subtitle = ''; $('slow').hidden = true;
+  for (const li of $('seen').children) li.classList.remove('yes');
+  for (const m of Object.values(MOVES)) bars(m.bars, m, null);
+  set($('title'), title); set($('off-text'), text); set($('mode'), 'Your camera is off.');
+}
+
+/* ---------- Camera ---------- */
+// Everything runs in this page: pictures go from the camera to the model and are dropped.
+const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+const MODEL = location.protocol === 'file:' // a page opened as a file may not read the file next to it
+  ? 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task' : new URL('pose_landmarker_lite.task', location).href;
+let tracker = null, stream = null, counts, began, startedAt, gap, seenAt; // gap: smoothed milliseconds between pictures
+// Measured on a small 4-core laptop: about 30 ms a picture on the graphics chip against 93 on the processor. The chip freezes the page for some 10 seconds the first time ever, then the browser remembers.
+async function loadTracker(delegate) {
+  const { FilesetResolver, PoseLandmarker } = await import(LIB + '/vision_bundle.mjs'), files = await FilesetResolver.forVisionTasks(LIB + '/wasm');
+  return PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 });
+}
+async function readyTracker(video) { // the graphics chip, or the processor where that fails or is slower
+  try {
+    const model = await loadTracker('GPU'); if (!stream) return model;
+    let ms; for (let i = 0; i < 3; i++) { const t = performance.now(); model.detectForVideo(video, t); ms = performance.now() - t; } // the first ones only warm up
+    if (ms < 120) return model;
+    model.close();
+  } catch (e) { console.warn(e); }
+  return loadTracker('CPU');
+}
+function cameraOff() {
+  stream?.getTracks().forEach(track => track.stop());
+  stream = $('video').srcObject = null;
+}
+async function startSession() {
+  $('start').hidden = true; set($('off-text'), 'Starting your camera. If your browser asks, choose Allow.');
+  let step = 'camera';
+  try {
+    if (!navigator.mediaDevices) throw new DOMException('', 'SecurityError');
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' } });
+    stream.getVideoTracks()[0].onended = () => endSession('Your camera was disconnected.');
+    $('video').srcObject = stream; await $('video').play();
+    step = 'tracker'; set($('off-text'), 'Getting ready. The first time, this page can freeze for about 15 seconds.');
+    await new Promise(done => setTimeout(done, 100)); // let the message appear first
+    const model = await (tracker ||= readyTracker($('video')));
+    if (!stream) return; // the page was left meanwhile
+    counts = newCounts(); began = new Date(); startedAt = performance.now(); gap = seenAt = 0; last = null; live = true;
+    watch(model);
+  } catch (e) {
+    console.error(e); cameraOff(); if (step === 'tracker') tracker = null; // try again from scratch next time
+    idle('Squat &\u00a0Jab', step === 'tracker' ? 'The body tracker did not load. Check your internet connection, then press Start camera.' : {
+      NotAllowedError: 'Your browser blocked the camera. Allow it from the icon next to the address, then press Start camera.',
+      NotFoundError: 'No camera found. Connect one, then press Start camera.',
+      NotReadableError: 'Another program is using your camera. Close it, then press Start camera.',
+      SecurityError: 'Browsers only allow the camera on secure pages. Open this page with https.',
+    }[e.name] || 'Your camera did not start. Press Start camera to try again.');
+  }
+}
+async function watch(model) {
+  const v = $('video'), mine = stream; let frameAt = -1;
+  while (stream === mine) {
+    if (v.currentTime !== frameAt && v.videoWidth) { // a new picture
+      frameAt = v.currentTime;
+      try {
+        const now = performance.now(), pose = model.detectForVideo(v, now).landmarks[0]; if (seenAt) gap = gap ? .9 * gap + .1 * (now - seenAt) : now - seenAt; seenAt = now;
+        render({ ...measure(pose, v.videoWidth, v.videoHeight, counts, now), fps: gap ? Math.round(1000 / gap) : 0, seconds: Math.floor((now - startedAt) / 1000) });
+      } catch (e) { console.error(e); tracker = null; return endSession('The body tracker stopped.'); }
+    }
+    await new Promise(requestAnimationFrame);
+  }
+}
+function endSession(why = '') {
+  cameraOff(); if (!live) return;
+  const n = Object.keys(MOVES).map(id => counts[id].count); let saved = '';
+  if (n.some(Boolean)) saved = saveSession([began.toISOString(), (performance.now() - startedAt) / 60000, ...n]) ? 'Your totals are saved on this device.' : 'Your browser does not let this page save your totals.';
+  idle('Session passed', [why, saved, 'Ready for another round?'].filter(Boolean).join(' '));
+}
+$('start').addEventListener('click', startSession);
+$('stop').addEventListener('click', () => endSession());
+addEventListener('pagehide', () => endSession()); // closing the page also saves
+
+/* ---------- Past sessions ---------- */
+const STORE = 'body-controller.sessions'; // every site under one github.io address shares this storage
+function sessions() { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; } }
+function saveSession(row) {
+  try { localStorage.setItem(STORE, JSON.stringify([...sessions(), row])); } catch { return false; }
+  drawSessions(); return true;
+}
+function drawSessions() {
+  const rows = sessions().reverse(); $('log').hidden = !rows.length; $('log-empty').hidden = !!rows.length;
+  $('log').tBodies[0].replaceChildren(...rows.map(([date, minutes, ...n]) => {
+    const tr = document.createElement('tr');
+    for (const text of [new Date(date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), minutes.toFixed(1), ...n, ...(n.length < 4 ? ['–'] : [])]) tr.insertCell().textContent = text;
+    return tr;
+  }));
+}
+drawSessions();
+
+/* ---------- What moves in the scene ---------- */
+let gust = 0, flushed = -9; // your reps reach the scene: a punch is wind, a squat or a jump scares the birds
+const ease = t => t * t * (3 - 2 * t), clock = () => performance.now() / 1000;
+let mouseX = null;
+addEventListener('pointermove', e => { if (mouseX !== null) gust = Math.max(-3, Math.min(3, gust + (e.clientX - mouseX) * .01)); mouseX = e.clientX; });
+
+// Run cycle after line-art-animation's gait.ts: the planted foot slides back at travel speed, so it never skates.
+const RUN = { period: .66, duty: .34, stride: 30, scale: 1.15 }, PACE = RUN.stride / (RUN.duty * RUN.period) * RUN.scale;
+function runFoot(u) {
+  u -= Math.floor(u); const S = RUN.stride, D = RUN.duty;
+  if (u < D) { const k = rad(22 * ease(clamp((u - D + .14) / .14))), x = S / 2 - S * u / D + 4.2; return [[x - 4.2 * Math.cos(k) + 1.6 * Math.sin(k), 120 - 4.2 * Math.sin(k) - 1.6 * Math.cos(k)], k / rad(1)]; }
+  const s = (u - D) / (1 - D), m = s ** 3 * (10 - 15 * s + 6 * s * s);
+  return [[-S / 2 + S * m - 8 * Math.sin(Math.PI * Math.min(1, s * 1.6)), 118.4 - 17 * Math.sin(Math.PI * s ** .7) ** 1.2], 22 * (1 - ease(clamp(s / .55))) ** 1.4];
+}
+function drawRunner(t) {
+  const lap = 24, x = (t % lap) * PACE - 60, out = x > 1660; // runs past, then a pause until the next lap
+  $('runner').style.display = out ? 'none' : ''; if (out) return;
+  const ph = t / RUN.period, half = ph % .5, D = RUN.duty;
+  const hip = [0, 73.200 + (half < D ? 1.4 * Math.sin(Math.PI * half / D) : -2.6 * Math.sin(Math.PI * (half - D) / (.5 - D)))], sh = off(hip, 6, -30), hd = off(sh, 4, -11.5);
+  const legs = [ph, ph + .5].map(u => {
+    const [f, pitch] = runFoot(u), d = Math.min(45.9, Math.hypot(f[0], f[1] - hip[1])), th = Math.atan2(f[1] - hip[1], f[0]) - Math.acos(d / 46);
+    return { j: [hip, off(hip, 23 * Math.cos(th), 23 * Math.sin(th)), f], pitch };
+  });
+  const leg = l => limb(l.j, 7, 3.6) + shoe(l.j[2], 1, 1, l.pitch) + both('cloth', dot(hip, 4.3)) + limb([hip, mix(hip, l.j[1], .3), mix(hip, l.j[1], .6)], 8.6, 8.6, 'cloth') + cuff(hip, mix(hip, l.j[1], .6), 8.6);
+  const swing = (legs[0].j[1][0] - legs[1].j[1][0]) / 22, arm = k => { const r = rad(-10 + 38 * k), e = off(sh, 15 * Math.sin(r), 15 * Math.cos(r) + 1), q = r + rad(95); return limb([off(sh, 0, 1.500), e, off(e, 14 * Math.sin(q), 14 * Math.cos(q))], 4.4, 3); };
+  $('runner').setAttribute('transform', `translate(${x.toFixed(1)} 872) scale(${RUN.scale}) translate(0 -120)`);
+  $('runner').innerHTML = arm(swing) + leg(legs[1]) + limb([off(sh, 0, 1), off(sh, 2, -4), hd], 4, 4) 
+    + both('', dot(off(sh, 0, 1), 5)) + limb([off(sh, 0, 1), mix(sh, hip, .5), hip], 10, 9) + leg(legs[0]) + head(hd, 1, 1.05, .12, 2 + Math.sin(ph * 4 * Math.PI)) + arm(-swing);
+}
+const BIRDS = [[.16, 1], [.21, -1], [.79, -1]];
+function drawBirds(t) {
+  const w = $('screen').clientWidth;
+  $('birds').innerHTML = BIRDS.map(([fx, dir], i) => {
+    const u = (t - flushed - i * .12) / (4.5 + i * .5), up = u > 0 && u < 1, out = up ? Math.sin(Math.PI * ease(u)) : 0, face = up && u > .5 ? -dir : dir;
+    const peck = !up && (t * .4 + i * 1.7) % 4 < .5 ? Math.abs(Math.sin(t * 9)) * 4 : 0, flap = 8 * Math.sin(t * 24 + i);
+    return `<g transform="translate(${(fx * w + dir * 150 * out).toFixed(1)} ${(-170 * out).toFixed(1)}) scale(${face * 1.3} 1.3)">` + (up ? '' : path('p', 'M-1 0L-1-4M2 0L2-4'))
+      + path('f', `M-13-5Q-6-6-4-9Q0-13 ${4 + peck * .4} ${-13 + peck}Q${8 + peck * .3} ${-15 + peck} ${8.500 + peck * .3} ${-11 + peck}L${11.5 + peck * .3} ${-10 + peck * 1.3}L8-9Q6-3 0-3Q-5-3-13-5Z`)
+      + path('p', up ? `M-3-9Q-6 ${-10 - flap} -11 ${-9 - flap * 1.6}M1-10Q2 ${-12 - flap} -3 ${-13 - flap * 1.6}` : 'M-7-6Q-1-5 2-9') + '</g>';
+  }).join('');
+}
+// Fronds are thousands of strokes: each is drawn once as a picture, then only turned. As live SVG they cost most of the frame rate.
+let grove = '';
+function drawFronds(t) {
+  const cv = $('fronds'), dpr = devicePixelRatio || 1, W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr), k = Math.max(W / 1600, H / 900); // same fit as the scene
+  if (grove !== W + 'x' + H) {
+    grove = W + 'x' + H; cv.width = W; cv.height = H;
+    for (const f of fronds) {
+      f.pic = document.createElement('canvas'); f.pic.width = f.pic.height = Math.ceil(2 * f.r * k);
+      const g = f.pic.getContext('2d'); g.scale(k, k); g.translate(f.r, f.r); g.lineCap = 'round';
+      for (const [d, c, w, a] of f.pens) { g.strokeStyle = color(c); g.lineWidth = w; g.globalAlpha = a; g.stroke(new Path2D(d)); }
+    }
+  }
+  const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+  fronds.forEach((f, i) => {
+    const a = rad(-breeze * (2 + i % 3) + .8 * Math.sin(t * 1.7 + i * 1.9)), c = k * Math.cos(a), n = k * Math.sin(a);
+    g.setTransform(c, n, -n, c, (W - 1600 * k) / 2 + f.x * k, H - 900 * k + f.y * k); g.drawImage(f.pic, -f.r, -f.r, 2 * f.r, 2 * f.r);
+  });
+}
+let drawnAt = -1, shown = null, shownKind = '', nextWindow = 3;
+const lamps = document.querySelectorAll('.lit');
+function tick(t) {
+  const dt = Math.min(.1, t - drawnAt); drawnAt = t;
+  gust *= Math.exp(-dt * .9); breeze += (.35 + .25 * Math.sin(t * .5) + .15 * Math.sin(t * 1.3) + gust - breeze) * Math.min(1, dt * 5);
+  if (live) $('runner').style.display = 'none'; // the big scene rests while counting: moving it halves the pictures a second
+  else { drawFronds(t); drawRunner(t); }
+  if (!live && t > nextWindow) { nextWindow = t + 1.5; lamps[Math.floor(Math.random() * lamps.length)].classList.toggle('on'); }
+  drawBirds(t);
+  // The figure copies the joint the camera is measuring. Nothing to copy: it shows the move.
+  const c = t * 1000 % 12400, idleKind = c < 5600 ? 'squat' : c < 9000 ? 'right_punch' : 'jump', copy = live && last && last[focus].deg !== null;
+  const kind = live && last ? focus : idleKind, goal = copy ? last[focus].deg : demoDeg(kind, live ? t * 1000 : c < 5600 ? c : c < 9000 ? c - 5600 : c - 9000);
+  shown = copy && kind === shownKind ? shown + (goal - shown) * Math.min(1, dt * 14) : goal; shownKind = kind;
+  $('coach').dataset.move = kind; figure($('coach'), kind, shown);
+}
+addEventListener('resize', () => { if (live) drawFronds(clock()); });
+if (still) { tick(3); addEventListener('resize', () => tick(3)); }
+else (function loop() { const t = clock(); if (t - drawnAt > (live ? .08 : .03)) tick(t); requestAnimationFrame(loop); })(); // 12 drawings a second while counting leave the processor to the camera
+
+/* ---------- Pause menu ---------- */
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function open(tab) {
+  for (const t of tabs) { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; }
+}
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => open(t));
+  t.addEventListener('keydown', e => { const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (step) { const n = tabs[(i + step + tabs.length) % tabs.length]; open(n); n.focus(); } });
+});
+figure($('s1'), 'squat', 88); figure($('s2'), 'squat', 88); figure($('s3'), 'squat', 88, true);
+figure($('near'), 'squat', 176); figure($('far'), 'squat', 176);
+
+const reps = { squat: 0, left_punch: 0, right_punch: 0, jump: 0 };
+let t; // the slider demo: same bend-then-extend rule as counter()
+function resetTry() {
+  const id = document.querySelector('[name=move]:checked').value;
+  t = { id, m: MOVES[id], bent: false, done: null };
+  $('try').dataset.move = id; [$('angle').min, $('angle').max] = id === 'jump' ? [0, 14] : [70, 175]; $('angle').value = t.m.rest; drawTry();
+}
+function drawTry() {
+  const deg = +$('angle').value, { id, m } = t, squat = id === 'squat', jump = id === 'jump';
+  if (!t.bent && (jump ? deg > m.high : deg < m.low)) { t.bent = true; t.done = null; }
+  else if (t.bent && (jump ? deg < m.low : deg > m.high)) { t.bent = false; t.done = `<em>That is one rep.</em>`; set($('r-' + id), String(++reps[id])); }
+  figure($('try-fig'), id, deg, true); bars($('try-bars'), m, deg, t.bent);
+  const say = t.done || (jump ? (t.bent ? 'In the air. Now <em>land</em>.' : '<em>Jump</em>. Both feet leave the floor.') : t.bent ? (squat ? `Low enough. Now <em>stand up</em> past ${m.high}°.` : `Loaded. Now <em>punch</em> past ${m.high}°.`)
+    : (squat ? `<em>Bend the knees</em> below ${m.low}°.` : `<em>Bend the elbow</em> below ${m.low}°.`));
+  if ($('try-say').dataset.now !== say) { $('try-say').dataset.now = say; $('try-say').innerHTML = say; }
+  set($('try-label'), jump ? 'Jump height' : `${squat ? 'Knee' : 'Elbow'} angle: ${deg}°`);
+}
+document.querySelectorAll('[name=move]').forEach(r => r.addEventListener('change', resetTry));
+$('angle').addEventListener('input', drawTry);
+resetTry();
+
+startSession();
+</script>
+</body>
+</html>
