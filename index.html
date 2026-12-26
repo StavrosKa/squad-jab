@@ -115,10 +115,12 @@ button:hover { background: var(--text); color: var(--night); }
 .bars div.now { color: var(--text); }
 .count .bars { grid-column: 1 / -1; min-width: 12rem; margin-top: .35rem; }
 
-.sub { left: 50%; top: calc(var(--top) + var(--sw) / var(--ar) + 2rem); translate: -50%; width: max-content; max-width: var(--sw); padding: .7rem 1.4rem .8rem; text-align: center; font-size: clamp(1.25rem, 1.9vw, 1.875rem); line-height: 1.25; text-wrap: balance; }
+.sub { left: 50%; top: calc(var(--top) + var(--sw) / var(--ar) + 2rem); translate: -50%; width: max-content; max-width: var(--sw); }
+.sub, .stage h1 { padding: .7rem 1.4rem .8rem; text-align: center; font-size: clamp(1.25rem, 1.9vw, 1.875rem); line-height: 1.25; text-wrap: balance; }
 .sub:empty { display: none; }
 .sub em { font-weight: 600; }
-.stage h1 { position: absolute; left: var(--edge); top: max(66%, 26rem); opacity: .7; translate: 0 -50%; text-align: center; width: min(19rem, 50vw - var(--sw) / 2 - 2 * var(--edge)); font: 700 clamp(2.75rem, 3.6vw, 4.5rem)/.95 var(--hud); font-stretch: 75%; color: var(--left); text-shadow: 3px 3px 0 var(--night); }
+/* The title sits under the left panel, in the same frame as the instructions. */
+.stage h1 { left: calc(var(--edge) + min(19rem, 50vw - var(--sw) / 2 - 2 * var(--edge)) / 2); top: max(66%, 26rem); translate: -50% -50%; width: max-content; font-weight: 400; color: color-mix(in srgb, var(--left) 70%, transparent); }
 /* The figure beside the screen does what you do. */
 .coach { position: absolute; left: calc(50% + var(--sw) / 2 - 2vw); right: var(--edge); bottom: 4.5vh; height: 50vh; width: auto; pointer-events: none; }
 
@@ -184,7 +186,6 @@ details p { padding-bottom: 1rem; color: var(--soft); }
 @media (max-width: 1100px) {
   .stage { --sw: calc(100vw - 2 * var(--edge)); height: auto; display: flex; flex-direction: column; align-items: stretch; gap: 1.25rem; padding: var(--edge) var(--edge) 2rem; }
   .screen, .stage .sheet { position: relative; inset: auto; translate: none; width: auto; max-width: none; }
-  .stage h1 { position: static; translate: none; width: auto; text-align: left; }
   .posts, .coach { display: none; }
   .menu { padding-bottom: 4rem; }
   .tabs { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
@@ -235,7 +236,7 @@ details p { padding-bottom: 1rem; color: var(--soft); }
   <svg class="fig coach" id="coach" viewBox="165 8 270 366" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
   <p class="sheet sub" id="sub"></p>
 
-  <h1 id="title">Squat &amp;&nbsp;Jab</h1>
+  <h1 class="sheet" id="title">Squat &amp;&nbsp;Jab</h1>
   <div class="sheet help">
     <span id="mode" role="status">Your camera is off.</span>
     <div class="actions">

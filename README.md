@@ -40,3 +40,7 @@ Then open <http://localhost:8000>. There is nothing to build: the app is one fil
 ## Credits
 
 Body tracking by Google's [MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker). `pose_landmarker_lite.task` is Google's model.
+
+## License
+
+[MIT](LICENSE) for the code in this repository. The model, `pose_landmarker_lite.task`, belongs to Google and keeps its own license.
